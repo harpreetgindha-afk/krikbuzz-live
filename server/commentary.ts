@@ -1,5 +1,7 @@
-// One line of commentary for every ball. These ready-made lines are saved with the ball,
-// so a ball always has a line, even when no AI is available.
+// One line of commentary for every ball.
+// A ready-made line is saved with the ball, so a ball always has a line, even with no AI.
+// Afterwards the AI may write a better one. It is kept only if it passes the check below.
+import type { LLM } from "./llm.ts";
 import type { Delivery } from "./scoring.ts";
 
 function lines({ batter, bowler, wicket, extraType, batterRuns }: Delivery): string[] {
@@ -25,4 +27,81 @@ function lines({ batter, bowler, wicket, extraType, batterRuns }: Delivery): str
 export function readyLine(delivery: Delivery, seq: number): string {
   const choices = lines(delivery);
   return choices[seq % choices.length];
+}
+
+/** What happened, in words only. This is ALL the AI is told about a ball: it never sees a score. */
+export function inWords({ wicket, extraType, batterRuns }: Delivery): string {
+  if (wicket === "lbw") return "the batter is out, leg before wicket";
+  if (wicket) return `the batter is out, ${wicket}`;
+  if (extraType === "wide") return "a wide, so an extra run";
+  if (extraType === "noball") return "a no-ball, so an extra run";
+  if (extraType) return extraType === "bye" ? "they run a bye" : "they run a leg bye";
+  return ["no run", "a single", "they run two", "they run three", "hit for four", "", "hit for six"][batterRuns];
+}
+
+// A word on the left may appear only if the rule on the right is true for this ball.
+// When in doubt a word is on this list: losing a good AI line costs nothing, the ready-made line stays.
+const ONLY_IF: [RegExp, (d: Delivery) => boolean][] = [
+  [/\b(six|sixes|maximum)\b/, (d) => d.batterRuns === 6],
+  [/\b(four|fours)\b/, (d) => d.batterRuns === 4],
+  [/\bboundar(y|ies)\b/, (d) => d.batterRuns === 4 || d.batterRuns === 6],
+  [/\b(two|couple)\b/, (d) => d.batterRuns === 2],
+  [/\bthree\b/, (d) => d.batterRuns === 3],
+  [/\b(one|singles?)\b/, (d) => d.batterRuns === 1],
+  [/\b(dot|no run)\b/, (d) => d.batterRuns === 0 && d.extras === 0],
+  [/\b(out|wickets?|dismiss\w*|departs|gone)\b/, (d) => d.wicket !== null],
+  [/\b(caught|catch|catches|taken)\b/, (d) => d.wicket === "caught"],
+  [/\b(bowled|stumps?|castle[sd]?)\b/, (d) => d.wicket === "bowled"],
+  [/\b(lbw|leg[- ]before)\b/, (d) => d.wicket === "lbw"],
+  [/\brun[- ]?out\b/, (d) => d.wicket === "run out"],
+  [/\bstumped\b/, () => false], // this simulator has no stumpings
+  [/\bwides?\b/, (d) => d.extraType === "wide"],
+  [/\bno[- ]?balls?\b/, (d) => d.extraType === "noball"],
+  [/\bbyes?\b/, (d) => d.extraType === "bye" || d.extraType === "legbye"],
+];
+
+// Words that count, compare or look back. The AI was told about one ball and nothing else,
+// so any of these can only be made up.
+const NUMBERS = "five|seven|eight|nine|ten|eleven|twelve|\\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand";
+const COUNTING = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|once|twice|again|another|more|back-to-back|consecutive|successive";
+const HISTORY = "century|ton|hat[- ]?trick|maiden|duck|record|average|strike rate|career|milestone|today|tonight|yesterday|season|series|tournament";
+const MATCH_STATE = "match|game|innings|win|wins|won|winning|victory|lead|leads|target|chase|score|scores|total|metres?|meters?";
+/** Numbers and statistics. Also used for the innings summary's headline. */
+export const STATISTIC = new RegExp(`\\d|\\b(${NUMBERS}|${COUNTING}|${HISTORY})\\b`);
+const NEVER = new RegExp(`\\b(${MATCH_STATE})\\b`);
+
+/** Words with a capital letter in the middle of a sentence. These are almost always names. */
+export const namesIn = (line: string) => line.match(/(?<=[a-z,;:] )[A-Z][a-z]+/g) ?? [];
+
+/**
+ * The check for an AI line. The rule: the AI may describe the ball, but it may never add a fact.
+ * So: one short line, no digits, no statistic words, no name other than the two players it was given,
+ * and no event word (four, six, wicket, wide...) unless that is what happened.
+ * `allNames` is every player and team name in the match.
+ */
+export function lineIsSafe(line: string, d: Delivery, allNames: string[]): boolean {
+  const text = line.toLowerCase();
+  if (line.length < 10 || line.length > 140 || line.includes("\n") || STATISTIC.test(text) || NEVER.test(text)) return false;
+  for (const [word, allowed] of ONLY_IF) if (word.test(text) && !allowed(d)) return false;
+  const given = `${d.batter} ${d.bowler}`.split(" ");
+  if (namesIn(line).some((word) => !given.includes(word))) return false; // a name we never gave it: an invented fielder, a real cricketer
+  const others = allNames.filter((name) => name !== d.batter && name !== d.bowler);
+  return !others.some((name) => name.toLowerCase().split(" ").some((part) => new RegExp(`\\b${part}\\b`).test(text)));
+}
+
+const SYSTEM = `You are a cricket commentator. Write ONE lively line, at most 20 words, about the ball described.
+Use only the facts given. Never write a digit, a number, a score, a statistic or a record.
+Name no player except the two given. No quotes, no emojis, no line breaks.`;
+
+/** Asks the AI for a line. Returns null if the AI gave nothing, or gave a line that fails the check. */
+export async function aiLine(llm: LLM, d: Delivery, allNames: string[]): Promise<string | null> {
+  const reply = await llm({
+    feature: "commentary",
+    system: SYSTEM,
+    user: `Bowler: ${d.bowler}\nBatter: ${d.batter}\nWhat happened: ${inWords(d)}`,
+    maxTokens: 60,
+    timeoutMs: 1500,
+  });
+  const line = reply?.replace(/^["'\s]+|["'\s]+$/g, "") ?? "";
+  return lineIsSafe(line, d, allNames) ? line : null;
 }

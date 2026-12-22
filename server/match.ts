@@ -1,11 +1,17 @@
 // Runs one looping match: make a ball -> save it -> remember it -> send it to the fans.
 import { readyLine } from "./commentary.ts";
 import type { Hub, SavedBall } from "./hub.ts";
-import { applyBall, currentInnings, newGame, oversText, replay, runRate, type Game } from "./scoring.ts";
+import { applyBall, currentInnings, isLegal, newGame, oversText, replay, runRate, type Game } from "./scoring.ts";
 import { nextDelivery, TEAMS } from "./simulator.ts";
 import type { BallMessage, Store } from "./store.ts";
 
 const GAMES_KEPT = 2; // the game being played and the one before it
+
+/** What a ball brought to an end. Predictions are scored when an over ends. */
+export interface Ended {
+  over: boolean;
+  innings: boolean;
+}
 
 export class LiveMatch {
   game: Game = newGame(1, TEAMS);
@@ -15,6 +21,11 @@ export class LiveMatch {
   recent: SavedBall[] = []; // every kept ball, oldest first. Catching up reads this, not the database.
   private timer?: NodeJS.Timeout;
   private queue: Promise<unknown> = Promise.resolve();
+  /**
+   * Extra work after a ball has been sent, set by app.ts: score predictions, ask the AI for a line.
+   * The next ball waits for it, so it must be quick. If it fails, the match carries on.
+   */
+  afterBall: (ball: BallMessage, ended: Ended) => Promise<void> = async () => {};
 
   constructor(readonly id: string, readonly name: string, private store: Store, private hub: Hub) {}
 
@@ -45,7 +56,7 @@ export class LiveMatch {
    * So read the match again before the next ball.
    */
   private async recover(err: Error) {
-    if (this.saving) console.error("match paused, a ball could not be saved:", err.message);
+    if (this.saving) console.error("match paused, a ball could not be saved:", err?.message ?? err);
     this.saving = false;
     await this.load().catch(() => {}); // if this fails too, the next ball simply tries again
   }
@@ -97,7 +108,25 @@ export class LiveMatch {
 
     // 3. Send.
     this.hub.sendNew(this.id, this.recent);
+
+    // 4. Afterwards. The ball is already saved and sent, so a failure here is logged and nothing more.
+    const ended = { over: inn.done || (isLegal(delivery) && inn.legalBalls % 6 === 0), innings: inn.done };
+    await this.afterBall(ball, ended).catch((err) => console.error("work after a ball failed:", err?.message ?? err));
     return ball;
+  }
+
+  /** The balls of the game being played now, oldest first. */
+  currentBalls(): BallMessage[] {
+    return this.recent.filter((saved) => saved.ball.game === this.game.number).map((saved) => saved.ball);
+  }
+
+  /** Swap in the AI's line for a ball we still remember, so fans who join later get it too. */
+  setCommentary(seq: number, line: string) {
+    const saved = this.recent.findLast((s) => s.ball.seq === seq);
+    if (!saved) return;
+    saved.ball.commentary = line;
+    saved.ball.commentaryBy = "ai";
+    saved.text = JSON.stringify(saved.ball);
   }
 
   /** Bowl a ball every `everyMs`, measured from the start of the ball before. */

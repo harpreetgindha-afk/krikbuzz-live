@@ -53,6 +53,11 @@ export class Store {
     return rows.map((r) => ({ ...r.data, commentary: r.commentary, commentaryBy: r.commentary_by }));
   }
 
+  /** The AI wrote a better line for a ball that is already saved. Only the line changes, never the ball. */
+  async setCommentary(matchId: string, seq: number, line: string) {
+    await this.db.query("UPDATE balls SET commentary = $3, commentary_by = 'ai' WHERE match_id = $1 AND seq = $2", [matchId, seq, line]);
+  }
+
   /** The demo never stops, so old games are cleared to keep the database small. */
   async deleteGamesBefore(matchId: string, game: number) {
     await this.db.query("DELETE FROM balls WHERE match_id = $1 AND game < $2", [matchId, game]);

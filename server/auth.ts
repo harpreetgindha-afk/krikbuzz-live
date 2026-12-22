@@ -38,6 +38,18 @@ export class Auth {
     return rows[0] ?? null;
   }
 
+  /**
+   * The accounts named in the server's settings (admin, and the demo fan in the README).
+   * Created if missing, and reset to the settings at every start, so the published logins always work.
+   */
+  async ensureAccount(email: string, password: string, name: string, role: User["role"]) {
+    await this.db.query(
+      `INSERT INTO users (email, name, role, password_hash) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (email) DO UPDATE SET name = $2, role = $3, password_hash = $4`,
+      [email.toLowerCase(), name, role, await hashPassword(password)],
+    );
+  }
+
   async login(email: string, password: string): Promise<User | null> {
     const { rows } = await this.db.query("SELECT * FROM users WHERE email = $1", [email]);
     const ok = await passwordMatches(password, rows[0]?.password_hash ?? UNKNOWN_USER_HASH);

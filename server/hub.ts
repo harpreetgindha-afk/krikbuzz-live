@@ -13,6 +13,7 @@ export interface SavedBall {
 interface Fan {
   socket: WebSocket;
   lastSeq: number; // the newest ball this fan has been sent
+  extras: boolean; // our own page asks for extras: leaderboard, AI commentary and summary updates
 }
 
 const MAX_UNSENT_BYTES = 1_000_000;
@@ -25,9 +26,9 @@ export class Hub {
    * No `since` means they only want live balls, so they start at the newest one.
    * A `since` from the future (the database was reset) is treated the same way.
    */
-  join(socket: WebSocket, matchId: string, balls: SavedBall[], since: number | null) {
+  join(socket: WebSocket, matchId: string, balls: SavedBall[], since: number | null, extras = false) {
     const newest = balls.at(-1)?.ball.seq ?? 0;
-    const fan: Fan = { socket, lastSeq: Math.min(since ?? newest, newest) };
+    const fan: Fan = { socket, lastSeq: Math.min(since ?? newest, newest), extras };
     const room = this.rooms.get(matchId) ?? new Set<Fan>();
     this.rooms.set(matchId, room);
     room.add(fan);
@@ -39,6 +40,24 @@ export class Hub {
   /** Called after every saved ball: bring every fan of this match up to date. */
   sendNew(matchId: string, balls: SavedBall[]) {
     for (const fan of this.rooms.get(matchId) ?? []) this.catchUp(fan, balls);
+  }
+
+  /**
+   * Send something that is not a ball. A chat message goes to everyone.
+   * With `extrasOnly`, it goes only to our own page, so a plain connection sees just balls and chat.
+   */
+  send(matchId: string, message: object, extrasOnly = false) {
+    const text = JSON.stringify(message);
+    for (const fan of this.rooms.get(matchId) ?? []) {
+      if (extrasOnly && !fan.extras) continue;
+      const { socket } = fan;
+      if (socket.readyState === WebSocket.OPEN && socket.bufferedAmount <= MAX_UNSENT_BYTES) socket.send(text);
+    }
+  }
+
+  /** How many fans are connected to this match right now. */
+  count(matchId: string) {
+    return this.rooms.get(matchId)?.size ?? 0;
   }
 
   /** Nothing in here waits, so two balls can never overtake each other. */

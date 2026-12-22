@@ -38,6 +38,36 @@ const SCHEMA = [
      user_id    INTEGER NOT NULL REFERENCES users(id),
      expires_at TIMESTAMPTZ NOT NULL
    )`,
+  // The primary key means one fan can never predict the same over twice.
+  // `points` stays empty until that over has been bowled.
+  `CREATE TABLE IF NOT EXISTS predictions (
+     match_id   TEXT NOT NULL REFERENCES matches(id),
+     game       INTEGER NOT NULL,
+     innings    INTEGER NOT NULL,
+     over       INTEGER NOT NULL,
+     user_id    INTEGER NOT NULL REFERENCES users(id),
+     bucket     TEXT NOT NULL CHECK (bucket IN ('0-5', '6-10', '11+')),
+     points     INTEGER,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     PRIMARY KEY (match_id, game, innings, over, user_id)
+   )`,
+  `CREATE INDEX IF NOT EXISTS predictions_waiting ON predictions (match_id) WHERE points IS NULL`,
+  `CREATE TABLE IF NOT EXISTS chat_messages (
+     id         INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     match_id   TEXT NOT NULL REFERENCES matches(id),
+     user_id    INTEGER NOT NULL REFERENCES users(id),
+     text       TEXT NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+   )`,
+  `CREATE TABLE IF NOT EXISTS innings_summaries (
+     match_id   TEXT NOT NULL REFERENCES matches(id),
+     game       INTEGER NOT NULL,
+     innings    INTEGER NOT NULL,
+     headline   TEXT NOT NULL,
+     highlights JSONB NOT NULL,
+     written_by TEXT NOT NULL,
+     PRIMARY KEY (match_id, game, innings)
+   )`,
 ];
 
 const RETRY_MS = 5000;
