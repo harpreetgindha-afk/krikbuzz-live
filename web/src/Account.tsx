@@ -1,5 +1,6 @@
-// The log in / sign up button and form.
+// Who is logged in, and the log in / sign up form.
 import { useRef, useState, type FormEvent } from "react";
+import { api, ApiError } from "./api.ts";
 
 export interface Session {
   token: string;
@@ -17,18 +18,42 @@ function savedSession(): Session | null {
 
 export function useSession() {
   const [session, setSession] = useState(savedSession);
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  function save(next: Session | null) {
+    if (next) localStorage.setItem(KEY, JSON.stringify(next));
+    else localStorage.removeItem(KEY);
+    setSession(next);
+  }
+
   return {
     session,
-    save(next: Session | null) {
-      if (next) localStorage.setItem(KEY, JSON.stringify(next));
-      else localStorage.removeItem(KEY);
-      setSession(next);
+    save,
+    dialog,
+    openLogin: () => dialog.current?.showModal(),
+    /** Call the API as the logged-in fan. If the login has expired, log out so the page asks again. */
+    async call<T = any>(path: string, body?: unknown): Promise<T> {
+      try {
+        return await api<T>(path, { token: session?.token, body });
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) save(null);
+        throw err;
+      }
     },
   };
 }
+export type Account = ReturnType<typeof useSession>;
 
-export function Account({ session, save }: ReturnType<typeof useSession>) {
-  const dialog = useRef<HTMLDialogElement>(null);
+/** Shown in a panel that needs a login. */
+export function LoginPrompt({ account, to }: { account: Account; to: string }) {
+  return (
+    <p className="notice">
+      <button onClick={account.openLogin}>Log in {to}</button>
+    </p>
+  );
+}
+
+export function AccountButton({ session, save, dialog, openLogin }: Account) {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,18 +64,11 @@ export function Account({ session, save }: ReturnType<typeof useSession>) {
     setBusy(true);
     setError("");
     try {
-      const res = await fetch(`/api/auth/${mode}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
-      });
-      const body = await res.json();
-      if (!res.ok) return setError(body.error);
-      save(body);
+      save(await api(`/auth/${mode}`, { body: Object.fromEntries(new FormData(form)) }));
       form.reset();
       dialog.current?.close();
-    } catch {
-      setError("No connection. Please try again.");
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -58,22 +76,21 @@ export function Account({ session, save }: ReturnType<typeof useSession>) {
 
   function logOut() {
     // Tell the server to forget this login. If that fails, the token still expires by itself.
-    void fetch("/api/auth/logout", { method: "POST", headers: { authorization: `Bearer ${session?.token}` } }).catch(() => {});
+    void api("/auth/logout", { token: session?.token, body: {} }).catch(() => {});
     save(null);
   }
 
-  if (session) {
-    return (
-      <div className="account">
-        <span>{session.user.name}</span>
-        <button className="link" onClick={logOut}>Log out</button>
-      </div>
-    );
-  }
   const signup = mode === "signup";
   return (
     <>
-      <button className="link" onClick={() => dialog.current?.showModal()}>Log in</button>
+      {session ? (
+        <div className="account">
+          <span>{session.user.name}</span>
+          <button className="link" onClick={logOut}>Log out</button>
+        </div>
+      ) : (
+        <button className="link" onClick={openLogin}>Log in</button>
+      )}
       <dialog ref={dialog} aria-labelledby="account-title">
         <form onSubmit={submit}>
           <h2 id="account-title">{signup ? "Create your account" : "Log in"}</h2>

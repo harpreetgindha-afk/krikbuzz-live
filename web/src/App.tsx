@@ -1,109 +1,89 @@
-import type { BallMessage } from "../../server/store.ts";
-import { Account, useSession } from "./Account.tsx";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { AccountButton, useSession } from "./Account.tsx";
+import { Ask } from "./Ask.tsx";
+import { Chat } from "./Chat.tsx";
+import { describe, Live, Scoreboard, tone } from "./Live.tsx";
+import { Predict } from "./Predict.tsx";
+import { Scorecard } from "./Scorecard.tsx";
 import { useLiveMatch, type Status } from "./useLiveMatch.ts";
 
+const MATCH = "demo";
 const STATUS_TEXT: Record<Status, string> = {
   loading: "Connecting",
   live: "Live",
   reconnecting: "Reconnecting",
   error: "Offline",
 };
+const TABS = ["Live", "Scorecard", "Predict", "Chat", "Ask"] as const;
+type Tab = (typeof TABS)[number];
 
-/** "12.3" means the third ball of the thirteenth over. */
-const ballNumber = (b: BallMessage) => `${b.over - 1}.${b.ball}`;
-
-/** The short symbol in the circle: W, 4, 6, wd... */
-function symbol(b: BallMessage) {
-  if (b.wicket) return "W";
-  if (b.extraType === "wide") return "wd";
-  if (b.extraType === "noball") return "nb";
-  if (b.extraType) return `${b.extras}${b.extraType === "bye" ? "b" : "lb"}`;
-  return String(b.batterRuns);
-}
-
-function describe(b: BallMessage) {
-  if (b.wicket) return `OUT! ${b.batter}, ${b.wicket}`;
-  if (b.extraType === "wide") return "Wide";
-  if (b.extraType === "noball") return "No-ball";
-  if (b.extraType) return `${b.extras} ${b.extraType === "bye" ? "bye" : "leg bye"}`;
-  if (b.batterRuns === 4) return "FOUR!";
-  if (b.batterRuns === 6) return "SIX!";
-  return b.batterRuns === 0 ? "No run" : `${b.batterRuns} run${b.batterRuns > 1 ? "s" : ""}`;
-}
-
-const tone = (b: BallMessage) =>
-  b.wicket ? "wicket" : b.batterRuns === 6 ? "six" : b.batterRuns === 4 ? "four" : "plain";
-
-const Chip = ({ ball }: { ball: BallMessage }) => (
-  <span className={`chip ${tone(ball)}`} aria-hidden="true">{symbol(ball)}</span>
-);
-
-function Scoreboard({ latest, thisOver }: { latest: BallMessage; thisOver: BallMessage[] }) {
-  const { score } = latest;
-  return (
-    <section className="board" aria-label="Scoreboard">
-      <h2>{score.batting}</h2>
-      <p className="score">{score.runs}/{score.wickets}</p>
-      <dl>
-        <div><dt>Overs</dt><dd>{score.overs}</dd></div>
-        <div><dt>Run rate</dt><dd>{score.runRate.toFixed(2)}</dd></div>
-        {score.target && <div><dt>Target</dt><dd>{score.target}</dd></div>}
-      </dl>
-      <div className="over">
-        <span>Over {latest.over}</span>
-        {thisOver.map((b) => <Chip key={b.seq} ball={b} />)}
-      </div>
-      {score.result && <p className="result">{score.result}</p>}
-    </section>
-  );
-}
+/** The tab named in the address ("…#Chat"), so a reload or a shared link opens the same tab. */
+const tabInAddress = () => TABS.find((name) => `#${name}` === location.hash) ?? "Live";
 
 export function App() {
-  const { balls, status, retry } = useLiveMatch("demo");
+  const { balls, chat, leaderboard, refreshLeaderboard, summary, status, retry } = useLiveMatch(MATCH);
   const account = useSession();
+  const [tab, setTab] = useState<Tab>(tabInAddress);
   const latest = balls[0];
-  const thisOver = latest
-    ? balls.filter((b) => b.game === latest.game && b.innings === latest.innings && b.over === latest.over).reverse()
-    : [];
-  const bigMoment = balls.find((b) => tone(b) !== "plain");
+  // For screen readers: the newest wicket, four or six. Only ones that happen after the page opened are news.
+  const openedAt = useRef(0);
+  if (latest && openedAt.current === 0) openedAt.current = latest.seq;
+  const bigMoment = balls.find((b) => tone(b) !== "plain" && b.seq > openedAt.current);
+
+  function open(name: Tab) {
+    setTab(name);
+    history.replaceState(null, "", `#${name}`);
+  }
+
+  /** Arrow keys move between tabs, the way keyboard and screen-reader users expect. */
+  function onTabKey(event: KeyboardEvent) {
+    const at = TABS.indexOf(tab);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const name = TABS[(to + TABS.length) % TABS.length];
+    open(name);
+    document.getElementById(`tab-${name}`)?.focus();
+  }
 
   return (
     <>
+      <a className="skip" href="#panel">Skip to the match</a>
       <header>
         <h1>Krikbuzz Live</h1>
         <span className={`status ${status}`} role="status">{STATUS_TEXT[status]}</span>
-        <Account {...account} />
+        <AccountButton {...account} />
       </header>
       <main>
         {status === "error" && (
-          <section className="notice" role="alert">
-            <p>We can't load the match right now. Check your connection.</p>
-            <button onClick={retry}>Try again</button>
+          <section className="banner" role="alert">
+            <p>We can't reach the match. Check your connection. We keep trying. The last scorecard is saved in the Scorecard tab.</p>
+            <button onClick={retry}>Try again now</button>
           </section>
         )}
-        {status !== "error" && !latest && <p className="notice">Loading the match…</p>}
-        {latest && (
-          <>
-            <Scoreboard latest={latest} thisOver={thisOver} />
-            {/* Screen readers hear only wickets, fours and sixes, not every single ball. */}
-            <p className="sr-only" aria-live="polite">{bigMoment && describe(bigMoment)}</p>
-            <section aria-label="Ball by ball">
-              <h2>Ball by ball</h2>
-              <ol className="feed">
-                {balls.map((b) => (
-                  <li key={b.seq}>
-                    <Chip ball={b} />
-                    <div>
-                      <strong>{describe(b)}</strong>
-                      <span>{b.commentary}</span>
-                    </div>
-                    <span className="when">{ballNumber(b)}</span>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          </>
-        )}
+        {status === "reconnecting" && latest && <p className="banner" role="status">Connection lost. Reconnecting… you will not miss a ball.</p>}
+        {!latest && status !== "error" && <p className="notice">Loading the match…</p>}
+        {latest && <Scoreboard balls={balls} />}
+        {/* Screen readers hear only wickets, fours and sixes, not every single ball. */}
+        {/* The over is part of the text, so a second "FOUR!" is a new sentence and is read out too. */}
+        <p className="sr-only" aria-live="polite">{bigMoment && `${describe(bigMoment)} Over ${bigMoment.over - 1}.${bigMoment.ball}.`}</p>
+
+        <div className="tabs" role="tablist" aria-label="Sections" onKeyDown={onTabKey}>
+          {TABS.map((name) => (
+            <button key={name} id={`tab-${name}`} role="tab" aria-selected={tab === name} aria-controls="panel"
+              tabIndex={tab === name ? 0 : -1} onClick={() => open(name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+        <section id="panel" role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1}>
+          {tab === "Scorecard" && <Scorecard matchId={MATCH} lastSeq={latest?.seq ?? 0} />}
+          {tab === "Chat" && <Chat matchId={MATCH} messages={chat} account={account} />}
+          {tab === "Ask" && <Ask matchId={MATCH} account={account} />}
+          {tab === "Live" && latest && <Live balls={balls} summary={summary} />}
+          {tab === "Predict" && latest && <Predict matchId={MATCH} latest={latest} leaderboard={leaderboard} refreshLeaderboard={refreshLeaderboard} account={account} />}
+          {(tab === "Live" || tab === "Predict") && !latest && <p className="notice">Waiting for the first ball…</p>}
+        </section>
       </main>
     </>
   );
