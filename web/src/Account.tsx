@@ -56,11 +56,17 @@ export function Account({ session, save }: ReturnType<typeof useSession>) {
     }
   }
 
+  function logOut() {
+    // Tell the server to forget this login. If that fails, the token still expires by itself.
+    void fetch("/api/auth/logout", { method: "POST", headers: { authorization: `Bearer ${session?.token}` } }).catch(() => {});
+    save(null);
+  }
+
   if (session) {
     return (
       <div className="account">
         <span>{session.user.name}</span>
-        <button className="link" onClick={() => save(null)}>Log out</button>
+        <button className="link" onClick={logOut}>Log out</button>
       </div>
     );
   }
@@ -75,10 +81,10 @@ export function Account({ session, save }: ReturnType<typeof useSession>) {
           <label>Email<input name="email" type="email" required autoComplete="email" /></label>
           <label>
             Password
-            <input name="password" type="password" required minLength={8}
+            <input name="password" type="password" required minLength={signup ? 6 : 1}
               autoComplete={signup ? "new-password" : "current-password"} />
           </label>
-          {signup && <p className="hint">At least 8 characters.</p>}
+          {signup && <p className="hint">At least 6 characters.</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <button disabled={busy}>{busy ? "Please wait…" : signup ? "Create account" : "Log in"}</button>
           <button type="button" className="link" onClick={() => { setMode(signup ? "login" : "signup"); setError(""); }}>

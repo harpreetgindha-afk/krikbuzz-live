@@ -9,13 +9,8 @@ const STATUS_TEXT: Record<Status, string> = {
   error: "Offline",
 };
 
-const isLegal = (b: BallMessage) => b.extraType !== "wide" && b.extraType !== "noball";
-
 /** "12.3" means the third ball of the thirteenth over. */
-function ballNumber(b: BallMessage) {
-  const done = Number(b.score.overs.split(".")[1]);
-  return `${b.over - 1}.${isLegal(b) ? done || 6 : done + 1}`;
-}
+const ballNumber = (b: BallMessage) => `${b.over - 1}.${b.ball}`;
 
 /** The short symbol in the circle: W, 4, 6, wd... */
 function symbol(b: BallMessage) {
@@ -23,21 +18,21 @@ function symbol(b: BallMessage) {
   if (b.extraType === "wide") return "wd";
   if (b.extraType === "noball") return "nb";
   if (b.extraType) return `${b.extras}${b.extraType === "bye" ? "b" : "lb"}`;
-  return String(b.runsBat);
+  return String(b.batterRuns);
 }
 
 function describe(b: BallMessage) {
-  if (b.wicket) return `OUT! ${b.striker}, ${b.wicket}`;
+  if (b.wicket) return `OUT! ${b.batter}, ${b.wicket}`;
   if (b.extraType === "wide") return "Wide";
   if (b.extraType === "noball") return "No-ball";
   if (b.extraType) return `${b.extras} ${b.extraType === "bye" ? "bye" : "leg bye"}`;
-  if (b.runsBat === 4) return "FOUR!";
-  if (b.runsBat === 6) return "SIX!";
-  return b.runsBat === 0 ? "No run" : `${b.runsBat} run${b.runsBat > 1 ? "s" : ""}`;
+  if (b.batterRuns === 4) return "FOUR!";
+  if (b.batterRuns === 6) return "SIX!";
+  return b.batterRuns === 0 ? "No run" : `${b.batterRuns} run${b.batterRuns > 1 ? "s" : ""}`;
 }
 
 const tone = (b: BallMessage) =>
-  b.wicket ? "wicket" : b.runsBat === 6 ? "six" : b.runsBat === 4 ? "four" : "plain";
+  b.wicket ? "wicket" : b.batterRuns === 6 ? "six" : b.batterRuns === 4 ? "four" : "plain";
 
 const Chip = ({ ball }: { ball: BallMessage }) => (
   <span className={`chip ${tone(ball)}`} aria-hidden="true">{symbol(ball)}</span>
@@ -100,7 +95,7 @@ export function App() {
                     <Chip ball={b} />
                     <div>
                       <strong>{describe(b)}</strong>
-                      <span>{b.bowler} to {b.striker}</span>
+                      <span>{b.commentary}</span>
                     </div>
                     <span className="when">{ballNumber(b)}</span>
                   </li>
