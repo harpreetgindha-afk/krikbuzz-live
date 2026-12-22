@@ -1,7 +1,8 @@
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createApp } from "../server/app.ts";
-import { openDb, type Db } from "../server/db.ts";
+import type { Db } from "../server/db.ts";
+import { freshDb } from "./helpers.ts";
 import { RateLimiter } from "../server/rateLimit.ts";
 
 let app: Awaited<ReturnType<typeof createApp>>;
@@ -9,7 +10,7 @@ let db: Db;
 let base: string;
 
 beforeAll(async () => {
-  db = await openDb("");
+  db = await freshDb();
   app = await createApp(db);
   await new Promise<void>((ready) => app.server.listen(0, ready));
   base = `http://localhost:${(app.server.address() as AddressInfo).port}/api`;

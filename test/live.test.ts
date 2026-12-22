@@ -3,7 +3,8 @@ import { connect, type AddressInfo } from "node:net";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
 import { createApp } from "../server/app.ts";
-import { openDb, type Db } from "../server/db.ts";
+import type { Db } from "../server/db.ts";
+import { freshDb } from "./helpers.ts";
 import { Hub } from "../server/hub.ts";
 import { LiveMatch } from "../server/match.ts";
 import type { BallMessage, Store } from "../server/store.ts";
@@ -13,7 +14,7 @@ let db: Db;
 let base: string;
 
 beforeEach(async () => {
-  db = await openDb("");
+  db = await freshDb();
   app = await createApp(db);
   await new Promise<void>((ready) => app.server.listen(0, ready));
   base = `localhost:${(app.server.address() as AddressInfo).port}`;
@@ -53,7 +54,7 @@ it("answers the health, matches and status endpoints", async () => {
   expect((await get("/api/matches")).body.matches[0]).toMatchObject({ id: "demo", status: "live" });
   expect(await get("/api/status")).toMatchObject({ status: 503, body: { match: "stalled" } }); // no ball yet
   await bowl(1);
-  expect(await get("/api/status")).toEqual({ status: 200, body: { match: "live", db: "ok", lastSeq: 1 } });
+  expect(await get("/api/status")).toEqual({ status: 200, body: { match: "live", db: "ok", ai: "off", lastSeq: 1 } });
 });
 
 it("returns every ball after `since`, and forgives odd values", async () => {
