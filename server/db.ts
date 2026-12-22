@@ -25,6 +25,18 @@ const SCHEMA = [
      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
      PRIMARY KEY (match_id, seq)
    )`,
+  `CREATE TABLE IF NOT EXISTS users (
+     id            INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+     email         TEXT NOT NULL UNIQUE,
+     name          TEXT NOT NULL,
+     role          TEXT NOT NULL CHECK (role IN ('fan', 'admin')),
+     password_hash TEXT NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+     token_hash TEXT PRIMARY KEY,
+     user_id    INTEGER NOT NULL REFERENCES users(id),
+     expires_at TIMESTAMPTZ NOT NULL
+   )`,
   `CREATE INDEX IF NOT EXISTS balls_by_game ON balls (match_id, game, seq)`,
 ];
 
