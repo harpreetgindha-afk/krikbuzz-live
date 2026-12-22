@@ -1,4 +1,5 @@
 import type { BallMessage } from "../../server/store.ts";
+import { Account, useSession } from "./Account.tsx";
 import { useLiveMatch, type Status } from "./useLiveMatch.ts";
 
 const STATUS_TEXT: Record<Status, string> = {
@@ -64,6 +65,7 @@ function Scoreboard({ latest, thisOver }: { latest: BallMessage; thisOver: BallM
 
 export function App() {
   const { balls, status, retry } = useLiveMatch("demo");
+  const account = useSession();
   const latest = balls[0];
   const thisOver = latest
     ? balls.filter((b) => b.game === latest.game && b.innings === latest.innings && b.over === latest.over).reverse()
@@ -75,6 +77,7 @@ export function App() {
       <header>
         <h1>Krikbuzz Live</h1>
         <span className={`status ${status}`} role="status">{STATUS_TEXT[status]}</span>
+        <Account {...account} />
       </header>
       <main>
         {status === "error" && (

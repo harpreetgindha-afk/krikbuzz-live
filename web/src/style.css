@@ -11,7 +11,8 @@
 * { box-sizing: border-box; margin: 0; }
 body { background: var(--page); color: var(--ink); font: 16px/1.45 system-ui, sans-serif; }
 header, main { max-width: 640px; margin: 0 auto; padding: 0 16px; }
-header { display: flex; justify-content: space-between; align-items: center; padding-block: 14px; }
+header { display: flex; align-items: center; gap: 12px; padding-block: 8px; }
+header h1 { margin-right: auto; }
 h1 { font-size: 1.15rem; }
 main { display: grid; gap: 20px; padding-bottom: 40px; }
 main > section > h2 { font-size: 1rem; margin-bottom: 8px; }
@@ -45,5 +46,19 @@ main > section > h2 { font-size: 1rem; margin-bottom: 8px; }
 
 .notice { padding: 28px 0; text-align: center; color: var(--muted); }
 button { min-height: 44px; margin-top: 12px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--green); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+button.link { margin: 0; padding: 0 6px; background: none; color: var(--green); }
+.account { display: flex; align-items: center; gap: 4px; font-size: .9rem; }
+.account span { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+dialog { width: min(92vw, 380px); margin: auto; padding: 22px; border: 0; border-radius: 14px; color: var(--ink); }
+dialog::backdrop { background: rgb(13 59 46 / .55); }
+dialog form { display: grid; gap: 12px; }
+dialog h2 { font-size: 1.15rem; }
+label { display: grid; gap: 4px; font-size: .9rem; font-weight: 600; }
+input { min-height: 44px; padding: 0 12px; border: 1px solid #8a9791; border-radius: 10px; font: inherit; font-weight: 400; }
+.hint { color: var(--muted); font-size: .85rem; }
+.error { color: var(--red); font-size: .9rem; }
+
 :focus-visible { outline: 3px solid var(--four); outline-offset: 2px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
