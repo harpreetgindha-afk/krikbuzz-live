@@ -8,8 +8,8 @@ function play(balls: Partial<Delivery>[]) {
   for (const ball of balls) {
     const inn = currentInnings(game);
     applyBall(game, {
-      game: 1, innings: inn.number, over: Math.floor(inn.legalBalls / 6) + 1, striker: inn.striker,
-      bowler: "Sahil Bedi", runsBat: 0, extras: 0, extraType: null, wicket: null, ...ball,
+      game: 1, innings: inn.number, over: Math.floor(inn.legalBalls / 6) + 1, batter: inn.striker,
+      bowler: "Sahil Bedi", batterRuns: 0, extras: 0, extraType: null, wicket: null, ...ball,
     }, TEAMS);
   }
   return game;
@@ -26,7 +26,7 @@ describe("scoring", () => {
 
   it("does not count wides and no-balls as balls of the over", () => {
     const inn = play([
-      { extras: 1, extraType: "wide" }, { extras: 1, extraType: "noball", runsBat: 4 }, { runsBat: 2 },
+      { extras: 1, extraType: "wide" }, { extras: 1, extraType: "noball", batterRuns: 4 }, { batterRuns: 2 },
     ]).innings[0];
     expect(inn.runs).toBe(8);
     expect(inn.legalBalls).toBe(1);
@@ -43,10 +43,10 @@ describe("scoring", () => {
   });
 
   it("changes ends on odd runs and at the end of the over", () => {
-    expect(play([{ runsBat: 1 }]).innings[0].striker).toBe(two);
-    expect(play([{ runsBat: 2 }]).innings[0].striker).toBe(one);
+    expect(play([{ batterRuns: 1 }]).innings[0].striker).toBe(two);
+    expect(play([{ batterRuns: 2 }]).innings[0].striker).toBe(one);
     expect(play(Array(6).fill({})).innings[0].striker).toBe(two);
-    expect(play([...Array(5).fill({}), { runsBat: 1 }]).innings[0].striker).toBe(one); // both cancel out
+    expect(play([...Array(5).fill({}), { batterRuns: 1 }]).innings[0].striker).toBe(one); // both cancel out
   });
 
   it("brings in the next batter, and gives run outs to nobody", () => {
@@ -58,18 +58,18 @@ describe("scoring", () => {
   });
 
   it("ends the innings at ten wickets and sets the target", () => {
-    const game = play([{ runsBat: 4 }, ...Array(10).fill({ wicket: "bowled" })]);
+    const game = play([{ batterRuns: 4 }, ...Array(10).fill({ wicket: "bowled" })]);
     expect(game.innings[0].done).toBe(true);
     expect(game.target).toBe(5);
     expect(currentInnings(game).number).toBe(2);
   });
 
   it("finishes the game for a chase, a defence and a tie", () => {
-    const first = [{ runsBat: 4 }, ...Array(10).fill({ wicket: "bowled" as const })];
+    const first = [{ batterRuns: 4 }, ...Array(10).fill({ wicket: "bowled" as const })];
     const allOut = Array(10).fill({ wicket: "bowled" as const });
-    expect(play([...first, { runsBat: 6 }]).result).toBe("Delhi Thunder won by 10 wickets");
+    expect(play([...first, { batterRuns: 6 }]).result).toBe("Delhi Thunder won by 10 wickets");
     expect(play([...first, ...allOut]).result).toBe("Mumbai Monsoons won by 4 runs");
-    expect(play([...first, { runsBat: 4 }, ...allOut]).result).toBe("Match tied");
+    expect(play([...first, { batterRuns: 4 }, ...allOut]).result).toBe("Match tied");
   });
 });
 
