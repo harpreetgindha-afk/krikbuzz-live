@@ -50,7 +50,7 @@ export class Auth {
   async newToken(user: User): Promise<string> {
     const token = randomBytes(32).toString("hex");
     await this.db.query(
-      "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '45 days')",
+      "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval '7 days')",
       [sha256(token), user.id],
     );
     return token;
@@ -66,8 +66,19 @@ export class Auth {
     );
     if (!rows[0]) return void res.status(401).json({ error: "Please log in" });
     res.locals.user = rows[0];
+    res.locals.tokenHash = sha256(token);
     next();
   };
+
+  /** Logging out deletes the session, so the token stops working at once. */
+  async logout(tokenHash: string) {
+    await this.db.query("DELETE FROM sessions WHERE token_hash = $1", [tokenHash]);
+  }
+
+  /** Run every hour, so old log-ins do not pile up in the database. */
+  async deleteExpiredSessions() {
+    await this.db.query("DELETE FROM sessions WHERE expires_at < now()");
+  }
 
   /** Use after requireUser. */
   requireAdmin = (_req: Request, res: Response, next: NextFunction) => {
@@ -76,14 +87,19 @@ export class Auth {
   };
 }
 
-/** Checks what the user typed. Returns clean values, or a message saying what is wrong. */
-export function readCredentials(body: any, needName: boolean) {
+/**
+ * Checks what the user typed. Returns clean values, or a message saying what is wrong.
+ * Logging in only needs both fields to be there: a wrong password must get "wrong password", not "bad input".
+ */
+export function readCredentials(body: any, signingUp: boolean) {
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   const email = text(body?.email).trim().toLowerCase();
   const password = text(body?.password);
   const name = text(body?.name).trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return "Enter a valid email";
-  if (password.length < 8 || password.length > 200) return "Password must have at least 8 characters";
-  if (needName && (name.length < 1 || name.length > 50)) return "Enter a name of up to 50 characters";
+  if (!email || !password || email.length > 200 || password.length > 200) return "Enter your email and password";
+  if (!signingUp) return { email, password, name };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email";
+  if (password.length < 6) return "Password must have at least 6 characters";
+  if (name.length < 1 || name.length > 50) return "Enter a name of up to 50 characters";
   return { email, password, name };
 }

@@ -17,10 +17,13 @@ export interface ScoreLine {
 export interface BallMessage extends Delivery {
   type: "ball";
   matchId: string;
-  seq: number;
-  at: string;
+  seq: number; // counts up for ever: 1, 2, 3...
+  ball: number; // which ball of the over this is, 1 to 6
+  runs: number; // everything this ball added to the score: batterRuns + extras
   score: ScoreLine;
-  commentary?: string | null;
+  commentary: string;
+  commentaryBy: "template" | "ai";
+  at: string;
 }
 
 export class Store {
@@ -30,35 +33,24 @@ export class Store {
     await this.db.query("INSERT INTO matches (id, name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING", [id, name]);
   }
 
-  async matches() {
-    return (await this.db.query<{ id: string; name: string }>("SELECT id, name FROM matches ORDER BY id")).rows;
-  }
-
-  async addBall(b: BallMessage) {
+  /** Fails if this match already has a ball with this `seq`. That is what keeps the numbers unique. */
+  async addBall(ball: BallMessage) {
+    // The commentary line has its own columns, so the AI can replace it later without touching the ball.
+    const { commentary, commentaryBy, ...data } = ball;
     await this.db.query(
-      "INSERT INTO balls (match_id, seq, game, innings, over, data) VALUES ($1, $2, $3, $4, $5, $6)",
-      [b.matchId, b.seq, b.game, b.innings, b.over, JSON.stringify(b)],
+      `INSERT INTO balls (match_id, seq, game, innings, over, data, commentary, commentary_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [ball.matchId, ball.seq, ball.game, ball.innings, ball.over, JSON.stringify(data), commentary, commentaryBy],
     );
   }
 
-  /** Every ball after `since`, oldest first. This is what makes catching up work. */
-  async ballsSince(matchId: string, since: number): Promise<BallMessage[]> {
+  /** Every stored ball of a match, oldest first. Read when the server starts. */
+  async allBalls(matchId: string): Promise<BallMessage[]> {
     const { rows } = await this.db.query(
-      "SELECT data, commentary FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq",
-      [matchId, since],
-    );
-    return rows.map((r) => ({ ...r.data, commentary: r.commentary }));
-  }
-
-  /** The newest game's balls, used to rebuild the score when the server restarts. */
-  async latestGame(matchId: string): Promise<BallMessage[]> {
-    const { rows } = await this.db.query(
-      `SELECT data FROM balls
-       WHERE match_id = $1 AND game = (SELECT max(game) FROM balls WHERE match_id = $1)
-       ORDER BY seq`,
+      "SELECT data, commentary, commentary_by FROM balls WHERE match_id = $1 ORDER BY seq",
       [matchId],
     );
-    return rows.map((r) => r.data);
+    return rows.map((r) => ({ ...r.data, commentary: r.commentary, commentaryBy: r.commentary_by }));
   }
 
   /** The demo never stops, so old games are cleared to keep the database small. */

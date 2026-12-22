@@ -15,8 +15,8 @@ export const TEAMS: [Team, Team] = [
   },
 ];
 
-type Outcome = Pick<Delivery, "runsBat" | "extras" | "extraType" | "wicket">;
-const bat = (runsBat: number): Outcome => ({ runsBat, extras: 0, extraType: null, wicket: null });
+type Outcome = Pick<Delivery, "batterRuns" | "extras" | "extraType" | "wicket">;
+const bat = (batterRuns: number): Outcome => ({ batterRuns, extras: 0, extraType: null, wicket: null });
 
 // [chance out of 100, outcome]. The chances add up to 100.
 const CHANCES: [number, Outcome | "wicket"][] = [
@@ -26,10 +26,10 @@ const CHANCES: [number, Outcome | "wicket"][] = [
   [1, bat(3)],
   [11, bat(4)],
   [5, bat(6)],
-  [3, { runsBat: 0, extras: 1, extraType: "wide", wicket: null }],
-  [0.5, { runsBat: 0, extras: 1, extraType: "noball", wicket: null }],
-  [0.5, { runsBat: 0, extras: 1, extraType: "bye", wicket: null }],
-  [1, { runsBat: 0, extras: 1, extraType: "legbye", wicket: null }],
+  [3, { batterRuns: 0, extras: 1, extraType: "wide", wicket: null }],
+  [0.5, { batterRuns: 0, extras: 1, extraType: "noball", wicket: null }],
+  [0.5, { batterRuns: 0, extras: 1, extraType: "bye", wicket: null }],
+  [1, { batterRuns: 0, extras: 1, extraType: "legbye", wicket: null }],
   [4, "wicket"],
 ];
 const WICKETS: WicketKind[] = ["caught", "caught", "caught", "bowled", "bowled", "lbw", "run out"];
@@ -56,5 +56,5 @@ export function nextDelivery(game: Game, random: () => number = Math.random): De
     outcome = { ...bat(0), wicket: WICKETS[Math.floor(random() * WICKETS.length)] };
   }
 
-  return { game: game.number, innings: inn.number, over, striker: inn.striker, bowler, ...outcome };
+  return { game: game.number, innings: inn.number, over, batter: inn.striker, bowler, ...outcome };
 }

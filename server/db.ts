@@ -15,14 +15,15 @@ const SCHEMA = [
    )`,
   // The primary key means one match can never have two balls with the same number.
   `CREATE TABLE IF NOT EXISTS balls (
-     match_id   TEXT NOT NULL REFERENCES matches(id),
-     seq        INTEGER NOT NULL,
-     game       INTEGER NOT NULL,
-     innings    INTEGER NOT NULL,
-     over       INTEGER NOT NULL,
-     data       JSONB NOT NULL,
-     commentary TEXT,
-     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+     match_id      TEXT NOT NULL REFERENCES matches(id),
+     seq           INTEGER NOT NULL,
+     game          INTEGER NOT NULL,
+     innings       INTEGER NOT NULL,
+     over          INTEGER NOT NULL,
+     data          JSONB NOT NULL,
+     commentary    TEXT NOT NULL,
+     commentary_by TEXT NOT NULL,
+     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
      PRIMARY KEY (match_id, seq)
    )`,
   `CREATE TABLE IF NOT EXISTS users (
@@ -37,18 +38,41 @@ const SCHEMA = [
      user_id    INTEGER NOT NULL REFERENCES users(id),
      expires_at TIMESTAMPTZ NOT NULL
    )`,
-  `CREATE INDEX IF NOT EXISTS balls_by_game ON balls (match_id, game, seq)`,
 ];
 
+const RETRY_MS = 5000;
+
+function realPostgres(url: string): Db {
+  // The time limits mean a stuck database gives an error after 5 seconds instead of hanging for ever.
+  const pool = new pg.Pool({
+    connectionString: url,
+    max: 10,
+    connectionTimeoutMillis: 5000,
+    query_timeout: 5000,
+    keepAlive: true,
+  });
+  // When the database restarts, its idle connections break. Without this listener,
+  // that error would stop our whole server. The pool opens new connections by itself.
+  pool.on("error", (err) => console.error("database connection lost:", err.message));
+  return { query: (sql, params) => pool.query(sql, params as any[]) as any, close: () => pool.end() };
+}
+
+function localDatabase(dir?: string): Db {
+  const lite = new PGlite(dir); // no folder = memory only, used by the tests
+  return { query: (sql, params) => lite.query(sql, params as any[]) as any, close: () => lite.close() };
+}
+
 export async function openDb(url = process.env.DATABASE_URL, localDir?: string): Promise<Db> {
-  let db: Db;
-  if (url) {
-    const pool = new pg.Pool({ connectionString: url, max: 10 });
-    db = { query: (sql, params) => pool.query(sql, params as any[]) as any, close: () => pool.end() };
-  } else {
-    const lite = new PGlite(localDir); // no folder = memory only, used by the tests
-    db = { query: (sql, params) => lite.query(sql, params as any[]) as any, close: () => lite.close() };
+  const db = url ? realPostgres(url) : localDatabase(localDir);
+  // On a host, the database may still be starting when we start. Keep trying; never give up.
+  for (;;) {
+    try {
+      for (const statement of SCHEMA) await db.query(statement);
+      return db;
+    } catch (err) {
+      if (!url) throw err;
+      console.error(`database not ready (${(err as Error).message}). Trying again in 5 seconds.`);
+      await new Promise((wait) => setTimeout(wait, RETRY_MS));
+    }
   }
-  for (const statement of SCHEMA) await db.query(statement);
-  return db;
 }

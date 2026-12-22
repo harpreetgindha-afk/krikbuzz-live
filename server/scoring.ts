@@ -10,12 +10,12 @@ export interface Delivery {
   game: number; // the demo match loops; each loop is a new game
   innings: 1 | 2;
   over: number; // 1 = the first over
-  striker: string;
+  batter: string; // the batter who faced this ball
   bowler: string;
-  runsBat: number; // runs credited to the batter
+  batterRuns: number; // runs credited to the batter
   extras: number;
   extraType: ExtraType | null;
-  wicket: WicketKind | null; // the striker is always the one out
+  wicket: WicketKind | null; // the batter who faced the ball is the one out
 }
 
 export interface Team {
@@ -50,7 +50,7 @@ export interface Innings {
   overRuns: number[]; // overRuns[0] = runs in over 1
   batters: Batter[];
   bowlers: Bowler[];
-  striker: string;
+  striker: string; // the batter who will face the next ball
   nonStriker: string;
   done: boolean;
 }
@@ -110,7 +110,7 @@ export function newGame(number: number, teams: [Team, Team]): Game {
 export function applyBall(game: Game, d: Delivery, teams: [Team, Team]): void {
   const inn = game.innings[d.innings - 1];
   const legal = isLegal(d);
-  const total = d.runsBat + d.extras;
+  const total = d.batterRuns + d.extras;
   const [first, second] = battingOrder(game.number, teams);
   const battingTeam = d.innings === 1 ? first : second;
 
@@ -121,11 +121,11 @@ export function applyBall(game: Game, d: Delivery, teams: [Team, Team]): void {
   if (legal) inn.legalBalls += 1;
 
   // Batter: a wide is not a ball faced
-  const batter = inn.batters.find((b) => b.name === d.striker)!;
-  batter.runs += d.runsBat;
+  const batter = inn.batters.find((b) => b.name === d.batter)!;
+  batter.runs += d.batterRuns;
   if (d.extraType !== "wide") batter.balls += 1;
-  if (d.runsBat === 4) batter.fours += 1;
-  if (d.runsBat === 6) batter.sixes += 1;
+  if (d.batterRuns === 4) batter.fours += 1;
+  if (d.batterRuns === 6) batter.sixes += 1;
 
   // Bowler: byes and leg byes are not the bowler's fault
   let bowler = inn.bowlers.find((b) => b.name === d.bowler);
@@ -135,7 +135,7 @@ export function applyBall(game: Game, d: Delivery, teams: [Team, Team]): void {
   }
   if (legal) bowler.legalBalls += 1;
   const isBye = d.extraType === "bye" || d.extraType === "legbye";
-  bowler.runs += d.runsBat + (isBye ? 0 : d.extras);
+  bowler.runs += d.batterRuns + (isBye ? 0 : d.extras);
 
   const swapEnds = () => {
     [inn.striker, inn.nonStriker] = [inn.nonStriker, inn.striker];
@@ -154,7 +154,7 @@ export function applyBall(game: Game, d: Delivery, teams: [Team, Team]): void {
   }
 
   // Batters change ends when they run an odd number, and after every over
-  const runsRun = d.runsBat + (isBye ? d.extras : 0);
+  const runsRun = d.batterRuns + (isBye ? d.extras : 0);
   if (runsRun % 2 === 1) swapEnds();
   if (legal && inn.legalBalls % 6 === 0) swapEnds();
 
