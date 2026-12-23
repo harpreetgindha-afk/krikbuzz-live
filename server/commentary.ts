@@ -65,7 +65,7 @@ const ONLY_IF: [RegExp, (d: Delivery) => boolean][] = [
 const NUMBERS = "five|seven|eight|nine|ten|eleven|twelve|\\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand";
 const COUNTING = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|once|twice|again|another|more|back-to-back|consecutive|successive";
 const HISTORY = "century|ton|hat[- ]?trick|maiden|duck|record|average|strike rate|career|milestone|today|tonight|yesterday|season|series|tournament";
-const MATCH_STATE = "match|game|innings|win|wins|won|winning|victory|lead|leads|target|chase|score|scores|total|metres?|meters?";
+const MATCH_STATE = "match|game|innings|win|wins|won|winning|victory|lead|leads|target|chase|score|scores|total|final|finish|metres?|meters?";
 /** Numbers and statistics. Also used for the innings summary's headline. */
 export const STATISTIC = new RegExp(`\\d|\\b(${NUMBERS}|${COUNTING}|${HISTORY})\\b`);
 const NEVER = new RegExp(`\\b(${MATCH_STATE})\\b`);
@@ -84,21 +84,29 @@ export function lineIsSafe(line: string, d: Delivery, allNames: string[]): boole
   if (line.length < 10 || line.length > 140 || line.includes("\n") || STATISTIC.test(text) || NEVER.test(text)) return false;
   for (const [word, allowed] of ONLY_IF) if (word.test(text) && !allowed(d)) return false;
   const given = `${d.batter} ${d.bowler}`.split(" ");
+  // The first word of a sentence always has a capital letter, so we cannot tell "Tight" from "Kohli".
+  // So the line must start with a name we gave. The instructions ask the AI for exactly that.
+  if (!given.includes(line.match(/^[A-Za-z]+/)?.[0] ?? "")) return false;
   if (namesIn(line).some((word) => !given.includes(word))) return false; // a name we never gave it: an invented fielder, a real cricketer
   const others = allNames.filter((name) => name !== d.batter && name !== d.bowler);
   return !others.some((name) => name.toLowerCase().split(" ").some((part) => new RegExp(`\\b${part}\\b`).test(text)));
 }
 
-const SYSTEM = `You are a cricket commentator. Write ONE lively line, at most 20 words, about the ball described.
-Use only the facts given. Never write a digit, a number, a score, a statistic or a record.
-Name no player except the two given. No quotes, no emojis, no line breaks.`;
+const SYSTEM = `You are a TV cricket commentator. Write ONE short, natural line (at most 16 words) about the ball described.
+Start the line with the bowler's or the batter's name. Say only what happened and add no detail you were not given.
+Match the size of the moment: calm for no run or a single, excited for a four, a six or a wicket.
+Never write a digit, a number, a score, a statistic or a record. Name no player except the two given.
+No quotes, no emojis, no line breaks.`;
+
+// Each ball is looked at from a different side, so two dot balls in a row do not get the same sentence.
+const ANGLES = ["Talk about the bowler.", "Talk about the batter.", "Talk about the shot or the defence.", "Keep it very short."];
 
 /** Asks the AI for a line. Returns null if the AI gave nothing, or gave a line that fails the check. */
-export async function aiLine(llm: LLM, d: Delivery, allNames: string[]): Promise<string | null> {
+export async function aiLine(llm: LLM, d: Delivery, allNames: string[], seq: number): Promise<string | null> {
   const reply = await llm({
     feature: "commentary",
     system: SYSTEM,
-    user: `Bowler: ${d.bowler}\nBatter: ${d.batter}\nWhat happened: ${inWords(d)}`,
+    user: `Bowler: ${d.bowler}\nBatter: ${d.batter}\nWhat happened: ${inWords(d)}\n${ANGLES[seq % ANGLES.length]}`,
     maxTokens: 60,
     timeoutMs: 1500,
   });

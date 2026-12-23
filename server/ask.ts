@@ -55,7 +55,7 @@ export function answer(game: Game, balls: BallMessage[], ask: Ask): string | nul
 
   switch (ask.intent) {
     case "score":
-      return `${sofar(inn)}, ${scoreLine}. The run rate is ${runRate(inn.runs, inn.legalBalls)}.`;
+      return `${sofar(inn)}, ${scoreLine}. The run rate is ${runRate(inn.runs, inn.legalBalls).toFixed(2)}.`;
 
     case "top_scorer": {
       const top = batters.reduce((a, b) => (b.runs > a.runs ? b : a));
@@ -95,7 +95,7 @@ export function answer(game: Game, balls: BallMessage[], ask: Ask): string | nul
       if (inn.number === 1) return `${sofar(inn)}, ${scoreLine}, batting first. The target is set when this innings ends.`;
       const needed = game.target! - inn.runs;
       const ballsLeft = OVERS * 6 - inn.legalBalls;
-      return `${sofar(inn)}, ${inn.batting} need ${plural(needed, "more run", "more runs")} from ${plural(ballsLeft, "ball")}. The target is ${game.target} and the required run rate is ${runRate(needed, ballsLeft)}.`;
+      return `${sofar(inn)}, ${inn.batting} need ${plural(needed, "more run", "more runs")} from ${plural(ballsLeft, "ball")}. The target is ${game.target} and the required run rate is ${runRate(needed, ballsLeft).toFixed(2)}.`;
     }
 
     case "last_wicket": {

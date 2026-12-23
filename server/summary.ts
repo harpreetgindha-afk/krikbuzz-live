@@ -38,8 +38,11 @@ Reply with JSON only: {"pick":[1,2,3],"headline":"..."}
 "pick" is the numbers of the three most interesting facts. "headline" is one lively line of at most 12 words
 with NO digits, numbers, scores or player names in it.`;
 
-/** Reads the AI's reply. Returns null unless it is exactly three different fact numbers and a number-free headline. */
-export function readPick(reply: string | null, factCount: number): { pick: number[]; headline: string } | null {
+/**
+ * Reads the AI's reply. Returns null unless it is exactly three different fact numbers and a number-free headline.
+ * `names` is every team and player of the innings: none of them may be in the headline.
+ */
+export function readPick(reply: string | null, factCount: number, names: string[] = []): { pick: number[]; headline: string } | null {
   try {
     const { pick, headline } = JSON.parse(reply!.slice(reply!.indexOf("{"), reply!.lastIndexOf("}") + 1));
     const valid = Array.isArray(pick) && pick.length === 3 && new Set(pick).size === 3
@@ -47,7 +50,10 @@ export function readPick(reply: string | null, factCount: number): { pick: numbe
     // The headline is the AI's own words, so it gets the same check as commentary: no numbers, no statistics, no names.
     const clean = typeof headline === "string" && headline.length >= 5 && headline.length <= 100 && !headline.includes("\n")
       && !STATISTIC.test(headline.toLowerCase()) && namesIn(headline).length === 0;
-    return valid && clean ? { pick, headline } : null;
+    // A capital letter proves nothing for the first word, so the innings' own names are also looked for one by one.
+    const words = clean ? headline.toLowerCase().split(/[^a-z]+/) : [];
+    const named = names.some((name) => name.toLowerCase().split(" ").some((part) => words.includes(part)));
+    return valid && clean && !named ? { pick, headline } : null;
   } catch {
     return null;
   }
@@ -68,7 +74,8 @@ export class Summaries {
           timeoutMs: 5000,
         })
       : null;
-    const chosen = readPick(reply, all.length);
+    const names = [inn.batting, inn.bowling, ...inn.batters.map((b) => b.name), ...inn.bowlers.map((b) => b.name)];
+    const chosen = readPick(reply, all.length, names);
     const summary: Summary = {
       type: "summary",
       matchId,

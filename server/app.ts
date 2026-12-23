@@ -76,7 +76,7 @@ export async function createApp(db: Db, llm: LLM = createLLM()) {
     if (!ball || aiBusy) return;
     aiBusy = true;
     try {
-      const line = await aiLine(llm, ball, allNames);
+      const line = await aiLine(llm, ball, allNames, seq);
       if (!line) return;
       await store.setCommentary(match.id, seq, line);
       match.setCommentary(seq, line);
