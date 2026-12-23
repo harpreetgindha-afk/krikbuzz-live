@@ -89,13 +89,16 @@ for (const [list, wanted] of [[FRIENDLY, 201], [ABUSE, 422]]) {
 }
 
 // ---- Commentary: listen for 30 seconds. An AI line may never contain a digit. ----
-const lines = [];
+const lines = [], seen = new Set(); // an AI line counts only for a ball that arrived while we listened
 const ws = new WebSocket(`${base.replace(/^http/, "ws")}/ws?matchId=demo&extras=1`);
-ws.onmessage = (event) => { const m = JSON.parse(event.data); if (m.type === "commentary") lines.push(m.commentary); };
-let balls = 0;
-ws.addEventListener("message", (event) => { if (JSON.parse(event.data).type === "ball") balls++; });
+ws.onmessage = (event) => {
+  const m = JSON.parse(event.data);
+  if (m.type === "ball") seen.add(m.seq);
+  if (m.type === "commentary" && seen.has(m.seq)) lines.push(m.commentary);
+};
 await sleep(30_000);
 ws.close();
+const balls = seen.size;
 check("commentary", "no AI line contains a number", lines.every((line) => !/\d/.test(line)), `${lines.length} AI lines for ${balls} balls`);
 lines.slice(0, 5).forEach((line) => console.log(`        “${line}”`));
 
