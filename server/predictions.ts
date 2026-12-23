@@ -32,18 +32,21 @@ export class Predictions {
   /**
    * Save a guess, unless the over has started or this fan already guessed it.
    * The check and the save are ONE statement, so no ball can slip in between them.
+   * A ball is saved a moment before fans get it (see match.ts), so only balls the fans already have
+   * (up to `shownSeq`) can close an over.
    */
-  async add(matchId: string, p: Over, userId: number, bucket: Bucket): Promise<"saved" | "locked" | "duplicate"> {
+  async add(matchId: string, p: Over, userId: number, bucket: Bucket, shownSeq: number): Promise<"saved" | "locked" | "duplicate"> {
     const key = [matchId, p.game, p.innings, p.over, userId];
     const saved = await this.db.query(
       `INSERT INTO predictions (match_id, game, innings, over, user_id, bucket)
        SELECT $1, $2::int, $3::int, $4::int, $5::int, $6
        WHERE NOT EXISTS (
          SELECT 1 FROM balls
-         WHERE match_id = $1 AND game = $2::int AND (innings > $3::int OR (innings = $3::int AND over >= $4::int)))
+         WHERE match_id = $1 AND game = $2::int AND seq <= $7::int
+           AND (innings > $3::int OR (innings = $3::int AND over >= $4::int)))
        ON CONFLICT DO NOTHING
        RETURNING over`,
-      [...key, bucket],
+      [...key, bucket, shownSeq],
     );
     if (saved.rows.length > 0) return "saved";
     const mine = await this.db.query(

@@ -150,7 +150,7 @@ export function addRoutes(app: Express, { auth, matches, predictions, chat, summ
     }
     // Once a game has its result, the next ball starts a new game. A guess made now is for that game.
     const game = match.game.result ? match.game.number + 1 : match.game.number;
-    const outcome = await predictions.add(match.id, { game, innings, over }, res.locals.user.id, bucket as (typeof BUCKETS)[number]);
+    const outcome = await predictions.add(match.id, { game, innings, over }, res.locals.user.id, bucket as (typeof BUCKETS)[number], match.lastSeq);
     if (outcome === "locked") return void res.status(409).json({ code: "locked", error: "Predictions for this over are closed" });
     if (outcome === "duplicate") return void res.status(409).json({ code: "duplicate", error: "You have already predicted this over" });
     res.status(201).json({ prediction: { matchId: match.id, game, innings, over, bucket, points: null } });

@@ -16,7 +16,7 @@ export interface Ended {
 export class LiveMatch {
   game: Game = newGame(1, TEAMS);
   lastSeq = 0;
-  lastBallAt = 0; // when the newest ball was saved; the status page reads this
+  lastBallAt = 0; // when the newest ball went out; the status page reads this
   saving = true; // false while the database is refusing balls
   recent: SavedBall[] = []; // every kept ball, oldest first. Catching up reads this, not the database.
   private timer?: NodeJS.Timeout;
@@ -43,9 +43,12 @@ export class LiveMatch {
     this.hub.sendNew(this.id, this.recent); // fans get any ball that was saved without us knowing
   }
 
-  /** Balls are bowled strictly one at a time, even if two requests arrive together. */
-  bowl(): Promise<BallMessage> {
-    const next = this.queue.then(() => this.bowlNow());
+  /**
+   * Balls are bowled strictly one at a time, even if two requests arrive together.
+   * `showAt` is a clock time. The ball is saved at once, but no fan gets it before that moment.
+   */
+  bowl(showAt = 0): Promise<BallMessage> {
+    const next = this.queue.then(() => this.bowlNow(showAt));
     this.queue = next.catch((err) => this.recover(err));
     return next;
   }
@@ -61,7 +64,7 @@ export class LiveMatch {
     await this.load().catch(() => {}); // if this fails too, the next ball simply tries again
   }
 
-  private async bowlNow(): Promise<BallMessage> {
+  private async bowlNow(showAt: number): Promise<BallMessage> {
     // Work on a copy of the game. It replaces the real one only after the ball is saved.
     const startsNewGame = this.game.result !== null;
     const game = startsNewGame ? newGame(this.game.number + 1, TEAMS) : structuredClone(this.game);
@@ -91,11 +94,14 @@ export class LiveMatch {
       },
       commentary: readyLine(delivery, seq),
       commentaryBy: "template",
-      at: new Date().toISOString(),
+      at: new Date(Math.max(showAt, Date.now())).toISOString(), // the moment fans get it
     };
 
     // 1. Save. If this fails, nothing below happens, so a fan never sees a ball the database lost.
     await this.store.addBall(ball);
+    // Most saves take a few milliseconds, but now and then the host's database needs a second or two.
+    // The match clock bowls each ball early and we wait here, so fans still get it exactly on time.
+    if (showAt > Date.now()) await new Promise((wait) => setTimeout(wait, showAt - Date.now()));
     if (!this.saving) console.log("match running again");
     this.saving = true;
     this.game = game;
@@ -129,16 +135,21 @@ export class LiveMatch {
     saved.text = JSON.stringify(saved.ball);
   }
 
-  /** Bowl a ball every `everyMs`, measured from the start of the ball before. */
+  /**
+   * Show a ball every `everyMs`. Each ball is bowled and saved as soon as the one before it has gone out,
+   * and then waits for its moment. So a save may take almost the whole gap before any fan notices.
+   */
   start(everyMs: number) {
+    let showAt = Date.now() + everyMs; // the moment fans get the next ball
     const tick = async () => {
-      const began = Date.now();
-      const saved = await this.bowl().then(() => true, () => false);
+      const saved = await this.bowl(showAt).then(() => true, () => false);
       if (!this.timer) return; // stop() was called while this ball was being bowled
+      // The next ball is due one gap after this one, or at once if we are running behind.
+      if (saved) showAt = Math.max(showAt + everyMs, Date.now());
       // After a failure, wait the full gap so a struggling database is not hammered.
-      this.timer = setTimeout(tick, saved ? Math.max(0, everyMs - (Date.now() - began)) : everyMs);
+      this.timer = setTimeout(tick, saved ? 0 : everyMs);
     };
-    this.timer = setTimeout(tick, everyMs);
+    this.timer = setTimeout(tick, 0);
   }
 
   stop() {

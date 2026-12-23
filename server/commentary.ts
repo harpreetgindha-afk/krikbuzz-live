@@ -42,14 +42,15 @@ export function inWords({ wicket, extraType, batterRuns }: Delivery): string {
 // A word on the left may appear only if the rule on the right is true for this ball.
 // When in doubt a word is on this list: losing a good AI line costs nothing, the ready-made line stays.
 const ONLY_IF: [RegExp, (d: Delivery) => boolean][] = [
-  [/\b(six|sixes|maximum)\b/, (d) => d.batterRuns === 6],
+  [/\b(six|sixes|maximum|stands)\b/, (d) => d.batterRuns === 6], // only a six lands in the stands
   [/\b(four|fours)\b/, (d) => d.batterRuns === 4],
   [/\bboundar(y|ies)\b/, (d) => d.batterRuns === 4 || d.batterRuns === 6],
   [/\b(two|couple)\b/, (d) => d.batterRuns === 2],
   [/\bthree\b/, (d) => d.batterRuns === 3],
   [/\b(one|singles?)\b/, (d) => d.batterRuns === 1],
   [/\b(dot|no run)\b/, (d) => d.batterRuns === 0 && d.extras === 0],
-  [/\b(out|wickets?|dismiss\w*|departs|gone)\b/, (d) => d.wicket !== null],
+  [/\bdefen[cds]\w*\b/, (d) => d.batterRuns === 0], // a batter who scored did not defend
+  [/\b(out|wickets?|dismiss\w*|departs|gone|strikes)\b/, (d) => d.wicket !== null], // "the bowler strikes" means a wicket
   [/\b(caught|catch|catches|taken)\b/, (d) => d.wicket === "caught"],
   [/\b(bowled|stumps?|castle[sd]?)\b/, (d) => d.wicket === "bowled"],
   [/\b(lbw|leg[- ]before)\b/, (d) => d.wicket === "lbw"],
@@ -64,7 +65,7 @@ const ONLY_IF: [RegExp, (d: Delivery) => boolean][] = [
 // so any of these can only be made up.
 const NUMBERS = "five|seven|eight|nine|ten|eleven|twelve|\\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand";
 const COUNTING = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|once|twice|again|another|more|back-to-back|consecutive|successive";
-const HISTORY = "century|ton|hat[- ]?trick|maiden|duck|record|average|strike rate|career|milestone|today|tonight|yesterday|season|series|tournament";
+const HISTORY = "century|ton|hat[- ]?trick|maiden|duck|record|average|strike rate|partnership|career|milestone|today|tonight|yesterday|season|series|tournament";
 const MATCH_STATE = "match|game|innings|win|wins|won|winning|victory|lead|leads|target|chase|score|scores|total|final|finish|metres?|meters?";
 /** Numbers and statistics. Also used for the innings summary's headline. */
 export const STATISTIC = new RegExp(`\\d|\\b(${NUMBERS}|${COUNTING}|${HISTORY})\\b`);
@@ -99,7 +100,7 @@ Never write a digit, a number, a score, a statistic or a record. Name no player 
 No quotes, no emojis, no line breaks.`;
 
 // Each ball is looked at from a different side, so two dot balls in a row do not get the same sentence.
-const ANGLES = ["Talk about the bowler.", "Talk about the batter.", "Talk about the shot or the defence.", "Keep it very short."];
+const ANGLES = ["Talk about the bowler.", "Talk about the batter.", "Talk about how the batter played it.", "Keep it very short."];
 
 /** Asks the AI for a line. Returns null if the AI gave nothing, or gave a line that fails the check. */
 export async function aiLine(llm: LLM, d: Delivery, allNames: string[], seq: number): Promise<string | null> {
