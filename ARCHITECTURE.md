@@ -40,6 +40,7 @@ Every 2 seconds, in `server/match.ts`:
 2. **Save.** The ball goes into the database with the next number, `seq`. The primary key `(match_id, seq)` means two balls can never share a number.
 3. **Remember.** Only after the save worked, the copy becomes the real game and the ball joins the list in memory.
 4. **Send.** The hub sends it to every connected fan.
+   The match clock bowls and saves each ball as soon as the one before it has gone out, and the send waits for the planned moment. So a save that takes a second or two (it happens on the free host) does not make the ball late. Until that moment the ball is in the database only: no fan, no API answer and no prediction lock knows about it.
 5. **Afterwards.** If an over just ended, its predictions are scored. If someone is watching, the AI is asked for a livelier commentary line in the background.
 
 The order **save → remember → send** is the most important rule in the project. A fan can never see a ball that the database lost, and if the server restarts it reads the saved balls and carries on from the next number.

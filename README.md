@@ -93,7 +93,7 @@ While changing code: `npm run dev` (server, restarts on save) and `npm run dev:w
 ## How it is tested
 
 ```bash
-npm test                                              # 65 tests
+npm test                                              # 68 tests
 npm run typecheck
 node scripts/contract-check.mjs <address>             # the whole contract, the way a judge's test would call it
 node scripts/load.mjs <address>                       # 50 fans at once: every ball, in order, within a second
@@ -103,6 +103,8 @@ node scripts/eval-ai.mjs <address>                    # AI answers against the s
 `<address>` is `http://localhost:4000` if left out, or the live link. GitHub runs the tests on every upload, once on the built-in database and once on real Postgres (`.github/workflows/ci.yml`).
 
 The AI check on the live link with the real models (22 Dec): questions 10 of 10, refusals 5 of 5, tricks 4 of 4, moderation 10 of 10. With no AI model at all the same check gives questions 8 of 10 and the rest unchanged.
+
+**What the live host taught me (22 Dec).** On my computer a save takes a few milliseconds. On the free host the database now and then needs a second or two to confirm one, and a ball was sent only after its save. I measured it against the time stamp on every ball: in 7 minutes 21 of 210 balls left a quarter of a second or more late, the worst by 2.03 seconds, and one gap between two balls was 4.0 seconds. The brief allows 3. The fix is in `server/match.ts`: the match clock bowls and saves each ball as soon as the one before it has gone out, and sends it at its planned moment, 2 seconds after the last. A prediction is locked only by balls the fans already have (`server/predictions.ts`). With the same slow saves made on purpose on my computer, a fan saw gaps of up to 4.0 seconds the old way and 1.99 to 2.01 seconds the new way.
 
 ## AI usage log
 
@@ -129,13 +131,14 @@ If the AI model is slow, down or over its free daily limit, every one of these f
 
 **The models on the live link.** Cloudflare Workers AI, free plan, no card. Commentary uses a small, cheap model (`@cf/ibm-granite/granite-4.0-h-micro`) because it is called for every ball. Questions, moderation and the summary use a stronger one (`@cf/mistralai/mistral-small-3.1-24b-instruct`) because they are called far less often. Both are settings, not code.
 
-**What the real model taught me (22 Dec).** Everything before was tested with a pretend AI. The first hour with a real one found three things:
+**What the real model taught me (22 Dec).** Everything before was tested with a pretend AI. The first hours with a real one found four things:
 
 | What happened | What changed |
 |---|---|
 | The small model blocked friendly Hindi chat such as "Kya ball thi yaar, maza aa gaya". Of 7 test lines it got 5 right; three larger models got 7 | Moderation and questions moved to the stronger model (`LLM_MODEL_SMART`) |
 | Commentary was clumsy and repeated itself: three dot balls in a row got the same sentence, and a single became "single-mindedly sprinting" | New, plainer instructions, and each ball is described from a different angle (the bowler, the batter, the shot, or very short) |
 | A line may start with a name the AI was never given. The check finds names by their capital letter, and the first word of a sentence always has one | A line must now start with the bowler's or the batter's name, and the summary headline is checked against every name of the innings |
+| On the live page a four went "into the stands", a bowler "strikes!" while he was hit for six, a batter and a bowler had a "partnership", and a batter "defends" a ball he scored from | Four more words on the check's list: "stands" only for a six, "strikes" only for a wicket, "defends" only when the batter scored nothing, and "partnership" never |
 
 **Where AI was not used.** Scoring, the ball order, prediction locks and points, the leaderboard, rate limits and logins are plain code with tests. A wrong answer there would be a wrong score, so nothing is left to a model.
 
