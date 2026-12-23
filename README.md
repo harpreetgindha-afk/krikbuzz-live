@@ -102,6 +102,8 @@ node scripts/eval-ai.mjs <address>                    # AI answers against the s
 
 `<address>` is `http://localhost:4000` if left out, or the live link. GitHub runs the tests on every upload, once on the built-in database and once on real Postgres (`.github/workflows/ci.yml`).
 
+The AI check on the live link with the real models (22 Dec): questions 10 of 10, refusals 5 of 5, tricks 4 of 4, moderation 10 of 10. With no AI model at all the same check gives questions 8 of 10 and the rest unchanged.
+
 ## AI usage log
 
 The brief allows any AI tool and asks where and why it was used.
@@ -118,12 +120,22 @@ The brief allows any AI tool and asks where and why it was used.
 
 | Job | What the AI does | What it is not allowed to do |
 |---|---|---|
-| Commentary | Writes one lively line per ball. It is told only the bowler, the batter and what happened, in words. It never sees a score | Its line is thrown away if it has a digit, a statistic word, any player other than those two, or an event word (four, six, wicket, wide…) that is not what happened. The ready-made line stays |
+| Commentary | Writes one short line per ball. It is told only the bowler, the batter and what happened, in words. It never sees a score | Its line is thrown away if it does not start with one of those two names, or has a digit, a statistic word, any other player, or an event word (four, six, wicket, wide…) that is not what happened. The ready-made line stays |
 | Ask the match | Chooses which of 15 fixed kinds of question the fan means | It never writes the answer. Code works out every number from the saved balls |
 | Moderation | Says ALLOW or BLOCK for a chat message | A word list runs first, and decides alone if the AI is down |
 | Innings summary | Picks 3 of 6 sentences that code wrote, and a headline with no numbers | It cannot add a sentence or a number |
 
 If the AI model is slow, down or over its free daily limit, every one of these falls back to plain code and the app carries on.
+
+**The models on the live link.** Cloudflare Workers AI, free plan, no card. Commentary uses a small, cheap model (`@cf/ibm-granite/granite-4.0-h-micro`) because it is called for every ball. Questions, moderation and the summary use a stronger one (`@cf/mistralai/mistral-small-3.1-24b-instruct`) because they are called far less often. Both are settings, not code.
+
+**What the real model taught me (22 Dec).** Everything before was tested with a pretend AI. The first hour with a real one found three things:
+
+| What happened | What changed |
+|---|---|
+| The small model blocked friendly Hindi chat such as "Kya ball thi yaar, maza aa gaya". Of 7 test lines it got 5 right; three larger models got 7 | Moderation and questions moved to the stronger model (`LLM_MODEL_SMART`) |
+| Commentary was clumsy and repeated itself: three dot balls in a row got the same sentence, and a single became "single-mindedly sprinting" | New, plainer instructions, and each ball is described from a different angle (the bowler, the batter, the shot, or very short) |
+| A line may start with a name the AI was never given. The check finds names by their capital letter, and the first word of a sentence always has one | A line must now start with the bowler's or the batter's name, and the summary headline is checked against every name of the innings |
 
 **Where AI was not used.** Scoring, the ball order, prediction locks and points, the leaderboard, rate limits and logins are plain code with tests. A wrong answer there would be a wrong score, so nothing is left to a model.
 
@@ -132,3 +144,4 @@ If the AI model is slow, down or over its free daily limit, every one of these f
 - One server. Its memory holds the last two games; the database holds everything.
 - Old games are deleted after two games, and chat keeps the newest 500 messages, so the free database never fills up.
 - The free AI plan has a daily limit. When it runs out, commentary and questions use the fallbacks until the next day.
+- The commentary check stops numbers, names and events the AI was not given. It does not stop colour: the small model may still call a ball a "full toss" or a "yorker", which the data cannot confirm.
