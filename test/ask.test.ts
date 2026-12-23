@@ -69,6 +69,7 @@ it("lets the AI choose the question, but never write the answer", async () => {
 
   const both = (await ask("two things please")).body.answer;
   expect(both).toContain("The run rate is");
+  expect(both).toMatch(/The run rate is \d+\.\d\d\./); // always two decimals, the same as the page shows
   expect(both).toContain("the top scorer of this game is");
 
   // "runs" would match a keyword, but the AI said no. Its refusal stands.

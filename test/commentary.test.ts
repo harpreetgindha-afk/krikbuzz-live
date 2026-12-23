@@ -25,7 +25,11 @@ it("has a ready-made line for every kind of ball, and tells the AI only words", 
 it("keeps an AI line only if it adds no fact", () => {
   const safe = (line: string, d = four) => lineIsSafe(line, d, players);
   expect(safe("Arjun Rao leans into it and threads the gap for four!")).toBe(true);
-  expect(safe("Glorious timing from Rao, the bowler can only watch.")).toBe(true);
+  expect(safe("Rao times it beautifully, the bowler can only watch.")).toBe(true);
+
+  // The first word always has a capital letter, so it must be a name we gave: nothing else can be told from a name.
+  expect(safe("Glorious timing from Rao, the bowler can only watch.")).toBe(false);
+  expect(safe("Kohli would love that shot from Arjun Rao.")).toBe(false); // a real cricketer, hidden in first place
 
   expect(safe("That takes Arjun Rao to 54 off 30 balls.")).toBe(false); // a digit
   expect(safe("Arjun Rao brings up his fifty with a lovely drive.")).toBe(false); // a statistic word
@@ -36,7 +40,7 @@ it("keeps an AI line only if it adds no fact", () => {
   expect(safe(`Arjun Rao ${"drives ".repeat(30)}`)).toBe(false); // too long
   expect(safe("Line one for Arjun Rao.\nLine two.")).toBe(false);
 
-  expect(safe("Bowled him! Sahil Bedi sends Arjun Rao back, out!", ball({ wicket: "bowled" }))).toBe(true);
+  expect(safe("Sahil Bedi hits the stumps, Arjun Rao is bowled and out!", ball({ wicket: "bowled" }))).toBe(true);
   expect(safe("Caught in the deep, Arjun Rao is out!", ball({ wicket: "bowled" }))).toBe(false); // the wrong kind of wicket
 
   // Lines that got past an earlier version of this check. Each one invents something.
@@ -58,18 +62,22 @@ it("keeps an AI line only if it adds no fact", () => {
 });
 
 it("throws away a bad AI line and returns a good one", async () => {
-  expect(await aiLine(fakeAi(() => '"Arjun Rao pierces the field, a lovely four!"'), four, players)).toBe("Arjun Rao pierces the field, a lovely four!");
-  expect(await aiLine(fakeAi(() => "His 12th four of the day!"), four, players)).toBeNull();
-  expect(await aiLine(fakeAi(() => null), four, players)).toBeNull();
+  expect(await aiLine(fakeAi(() => '"Arjun Rao pierces the field, a lovely four!"'), four, players, 1)).toBe("Arjun Rao pierces the field, a lovely four!");
+  expect(await aiLine(fakeAi(() => "His 12th four of the day!"), four, players, 1)).toBeNull();
+  expect(await aiLine(fakeAi(() => null), four, players, 1)).toBeNull();
+  // Each ball gets a different angle, so the same kind of ball is not described the same way twice.
+  const asked: string[] = [];
+  for (const seq of [1, 2]) await aiLine(fakeAi(({ user }) => (asked.push(user), null)), four, players, seq);
+  expect(asked[0]).not.toBe(asked[1]);
 });
 
 it("never lets a slow AI delay a ball, then swaps the better line in", async () => {
   let asked = 0;
-  const s = await startServer(fakeAi(async ({ feature }) => {
+  const s = await startServer(fakeAi(async ({ feature, user }) => {
     if (feature !== "commentary") return null;
     asked++;
     await new Promise((wait) => setTimeout(wait, 1500)); // a slow AI
-    return "The crowd is on its feet, what a moment that was.";
+    return `${user.match(/Batter: (.+)/)![1]} soaks up the noise from the crowd.`; // a line must start with a name it was given
   }));
   const page = await s.listen("&extras=1");
   const plain = await s.listen();
@@ -82,7 +90,7 @@ it("never lets a slow AI delay a ball, then swaps the better line in", async () 
   expect(asked).toBe(1); // one AI call at a time: balls 2 and 3 keep their ready-made lines
 
   await until(() => page.ofType("commentary").length === 1);
-  expect(page.ofType("commentary")[0]).toEqual({ type: "commentary", matchId: "demo", seq: 1, commentary: "The crowd is on its feet, what a moment that was.", commentaryBy: "ai" });
+  expect(page.ofType("commentary")[0]).toEqual({ type: "commentary", matchId: "demo", seq: 1, commentary: `${page.ofType("ball")[0].batter} soaks up the noise from the crowd.`, commentaryBy: "ai" });
   expect(plain.messages.every((m) => m.type === "ball")).toBe(true); // plain connections get balls only
 
   const stored = (await s.get("/matches/demo/balls?since=0")).body.balls;
@@ -118,6 +126,8 @@ it("writes an innings summary from facts, and reads only a correct AI pick", asy
   expect(readPick('{"pick":[1,2,3],"headline":"They made 180"}', 6)).toBeNull(); // a number in the headline
   expect(readPick('{"pick":[1,2,3],"headline":"Two hundred up as the bowlers tire"}', 6)).toBeNull(); // a number in words
   expect(readPick('{"pick":[1,2,3],"headline":"A century for Arjun Rao as Mumbai cruise"}', 6)).toBeNull(); // a statistic, and names
+  expect(readPick('{"pick":[1,2,3],"headline":"Rao lights up the evening"}', 6, ["Arjun Rao", "Mumbai Monsoons"])).toBeNull(); // a name in first place
+  expect(readPick('{"pick":[1,2,3],"headline":"Fireworks light up the evening"}', 6, ["Arjun Rao", "Mumbai Monsoons"])).not.toBeNull();
   expect(readPick('{"pick":[1,1,2],"headline":"What an innings"}', 6)).toBeNull(); // the same fact twice
   expect(readPick('{"pick":[1,2,9],"headline":"What an innings"}', 6)).toBeNull(); // no fact 9
   expect(readPick("nonsense", 6)).toBeNull();
