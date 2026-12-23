@@ -165,6 +165,36 @@ it("keeps only the last two games, in memory and in the database", async () => {
   expect(seqs).toEqual(range(seqs[0], app.demo.lastSeq)); // the numbers kept counting up across games
 }, 30_000);
 
+it("saves a ball early, but shows it only at the moment the match clock names", async () => {
+  const watcher = await fan();
+  let saved = false;
+  const realSave = store().addBall.bind(store());
+  store().addBall = async (ball) => {
+    await realSave(ball);
+    saved = true;
+  };
+  const showAt = Date.now() + 1000;
+  const shown = app.demo.bowl(showAt);
+  await until(() => saved);
+  expect(watcher.balls.length).toBe(0); // it is in the database, but no fan has it yet
+  expect((await get("/api/matches/demo/balls?since=0")).body.balls).toEqual([]); // and the API agrees with the fans
+  const ball = await shown;
+  expect(Date.now()).toBeGreaterThanOrEqual(showAt - 5); // a timer may fire a millisecond or two early
+  expect(Date.parse(ball.at)).toBe(showAt);
+  await until(() => watcher.balls.length === 1);
+});
+
+it("lets the match clock bowl every ball a gap early, so no fan gets one before its moment", async () => {
+  const watcher = await fan();
+  app.demo.start(300);
+  await until(() => watcher.balls.length >= 3);
+  app.demo.stop();
+  await app.demo.bowl(); // balls go one at a time, so this also waits for one that was still on its way
+  for (const ball of watcher.balls) expect(ball.arrived).toBeGreaterThanOrEqual(Date.parse(ball.at) - 5);
+  const moments = watcher.balls.map((ball) => Date.parse(ball.at));
+  expect(moments[1] - moments[0]).toBeGreaterThanOrEqual(300); // one gap apart (more only if this computer could not keep up)
+});
+
 it("carries on after a save that reported failure but was in fact stored", async () => {
   const watcher = await fan();
   const realSave = store().addBall.bind(store());

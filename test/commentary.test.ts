@@ -41,22 +41,28 @@ it("keeps an AI line only if it adds no fact", () => {
   expect(safe("Line one for Arjun Rao.\nLine two.")).toBe(false);
 
   expect(safe("Sahil Bedi hits the stumps, Arjun Rao is bowled and out!", ball({ wicket: "bowled" }))).toBe(true);
-  expect(safe("Caught in the deep, Arjun Rao is out!", ball({ wicket: "bowled" }))).toBe(false); // the wrong kind of wicket
+  expect(safe("Arjun Rao is caught in the deep and out!", ball({ wicket: "bowled" }))).toBe(false); // the wrong kind of wicket
 
   // Lines that got past an earlier version of this check. Each one invents something.
-  const dot = ball(), caught = ball({ wicket: "caught" }), six = ball({ batterRuns: 6 });
+  // Every line starts with a name we gave, so it is the invented part that must stop it.
+  const dot = ball(), single = ball({ batterRuns: 1 }), two = ball({ batterRuns: 2 }), caught = ball({ wicket: "caught" }), six = ball({ batterRuns: 6 });
   const invented: [string, Delivery][] = [
-    ["Clean bowled! Sahil Bedi castles Arjun Rao.", dot],
-    ["What a catch! Arjun Rao is taken at slip off Sahil Bedi.", dot],
+    ["Sahil Bedi castles Arjun Rao, clean bowled!", dot],
+    ["Arjun Rao is taken at slip off Sahil Bedi, what a catch!", dot],
     ["Arjun Rao nudges it away and they take one.", dot],
-    ["Back-to-back boundaries for Arjun Rao off Sahil Bedi!", four],
+    ["Arjun Rao hits back-to-back boundaries off Sahil Bedi!", four],
     ["Arjun Rao launches a ninety-metre six!", six],
-    ["That is the sixth maximum for Arjun Rao today.", six],
-    ["Caught by Sharma at long-on! Arjun Rao has to go.", caught], // a fielder who does not exist
+    ["Arjun Rao has his sixth maximum today.", six],
+    ["Arjun Rao is caught by Sharma at long-on!", caught], // a fielder who does not exist
     ["Sahil Bedi has his fourth wicket, Arjun Rao caught.", caught],
-    ["Bowled him! Arjun Rao is out!", caught], // the wrong kind of wicket
+    ["Arjun Rao is bowled, he is out!", caught], // the wrong kind of wicket
     ["Sahil Bedi wins the match for Delhi, Arjun Rao is caught!", caught],
-    ["Mumbai stuck on sixty-one as Arjun Rao defends.", dot],
+    ["Arjun Rao defends with Mumbai stuck on sixty-one.", dot],
+    // From the real model on the live link (22 Dec):
+    ["Arjun Rao launches the ball into the stands for a four.", four], // the stands mean a six
+    ["Sahil Bedi strikes! Arjun Rao sends it for six!", six], // "the bowler strikes" means a wicket
+    ["Arjun Rao and Sahil Bedi complete a two-run partnership.", two], // a batter and a bowler are not partners
+    ["Arjun Rao calmly defends the delivery.", single], // he scored a run, so he did not defend
   ];
   expect(invented.filter(([line, d]) => safe(line, d)).map(([line]) => line)).toEqual([]);
 });

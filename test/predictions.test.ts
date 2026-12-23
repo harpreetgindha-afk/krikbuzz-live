@@ -107,6 +107,23 @@ it("gives no points for an over that was never bowled, and scoring twice changes
   expect((await s.get(url, fan.token)).body.predictions[0].points).toBe(0); // "0-5" would be right for 0 runs, but no ball was bowled
 });
 
+it("keeps an over open until fans get its first ball, although that ball is saved earlier", async () => {
+  const [early, late] = [await s.newFan(), await s.newFan()];
+  await s.bowlUntil(() => innings1().legalBalls === 6); // over 1 is finished, over 2 has not started
+  const store = (s.app.demo as any).store;
+  const realSave = store.addBall.bind(store);
+  let saved = false;
+  store.addBall = async (ball: unknown) => {
+    await realSave(ball);
+    saved = true;
+  };
+  const shown = s.app.demo.bowl(Date.now() + 1000); // the first ball of over 2: saved now, shown in a second
+  await until(() => saved);
+  expect((await s.post(url, { innings: 1, over: 2, bucket: "6-10" }, early.token)).status).toBe(201); // no fan has seen it yet
+  await shown;
+  expect((await s.post(url, { innings: 1, over: 2, bucket: "6-10" }, late.token)).status).toBe(409); // now the over has started
+});
+
 it("stays correct when a prediction races the first ball of its over", async () => {
   const fan = await s.newFan();
   await s.bowlUntil(() => innings1().legalBalls === 6); // over 1 is finished, over 2 has not started
